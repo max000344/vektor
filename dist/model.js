@@ -11,3 +11,27 @@ const complete=t=>['full','short'].includes(t.status)
 function changeTask(task,action,day,time){if(action==='move'){task.day=day;task.time=time;task.status='pending'}else task.status=action}
 function toggleHabit(h,day){h.days=h.days.includes(day)?h.days.filter(x=>x!==day):[...h.days,day]}
 if(typeof module!=='undefined')module.exports={dateKey,shift,monday,inWeek,complete,changeTask,toggleHabit}
+
+function dayProgress(tasks, day) {
+  const planned = tasks.filter(task => task.day === day)
+  const done = planned.filter(complete).length
+  return { total: planned.length, done, percent: planned.length ? Math.round(100 * done / planned.length) : 0 }
+}
+
+function monthDays(month) {
+  const start = month.slice(0, 7) + '-01'
+  const days = []
+  for (let d = start; d.slice(0, 7) === start.slice(0, 7); d = shift(d, 1)) days.push(d)
+  return days
+}
+
+function dayResult(tasks, recovery, day, now) {
+  if (day > now) return ''
+  if (recovery.includes(day)) return 'rest'
+  const progress = dayProgress(tasks, day)
+  if (!progress.total) return ''
+  if (progress.done / progress.total >= 0.6) return 'win'
+  return day < now ? 'loss' : ''
+}
+
+if (typeof module !== 'undefined') Object.assign(module.exports, { dayProgress, monthDays, dayResult })

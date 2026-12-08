@@ -1,40 +1,102 @@
 'use strict'
-const $=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),form=$('#form')
-let day=today(),state,noticeTimer
-try{state=JSON.parse(localStorage.getItem('vektor-v1'))}catch{}
-if(!state)state=seed(day)
-function save(){try{localStorage.setItem('vektor-v1',JSON.stringify(state));return true}catch{notice('Браузер не смог сохранить изменения');return false}}
+
+const $ = selector => document.querySelector(selector)
+const modal = $('#modal')
+const form = $('#form')
+const storageKey = 'vektor-v1'
+let day = today()
+let month = day.slice(0, 7) + '-01'
+let state
+let noticeTimer
+try { state = JSON.parse(localStorage.getItem(storageKey)) } catch {}
+if (!state) state = seed(day)
+state.lessons ??= []
+state.challenges ??= {}
+state.recovery ??= []
+
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state))
+    return true
+  } catch {
+    notice('Не удалось сохранить данные в браузере')
+    return false
+  }
+}
 save()
-function notice(s){clearTimeout(noticeTimer);$('#notice').textContent=s;noticeTimer=setTimeout(()=>$('#notice').textContent='',3200)}
-const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
-const fmt=(d,opts)=>parseDay(d).toLocaleDateString('ru-RU',opts)
-const money=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(n)+' ₽'
-const paths={run:'<circle cx="15" cy="4" r="2"/><path d="m5 12 4-5 5 1 3 5 4 1M13 9l-3 6 5 3-2 4M10 15l-4 5H2"/>',case:'<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5q0-2 2-2h4q2 0 2 2v2M3 12q9 5 18 0"/>',book:'<path d="M12 6q-4-3-10-2v15q5-1 10 2 5-3 10-2V4q-6-1-10 2v15"/>',drop:'<path d="M12 2C10 6 4 11 4 15a8 8 0 0 0 16 0c0-4-6-9-8-13Z"/>',stretch:'<circle cx="13" cy="4" r="2"/><path d="m5 9 6 2 8-4M12 10l-2 6-7 4m7-4 8 4"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/>',focus:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',check:'<path d="m5 12 4 4 9-9"/>',left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>'}
-const icon=k=>'<svg aria-hidden="true" class="svg" viewBox="0 0 24 24">'+(paths[k]||paths.focus)+'</svg>'
-const box=(k,c)=>'<span class="iconbox '+c+'">'+icon(k)+'</span>'
-const cmd=(a,s,cl='plain')=>'<button type="button" class="'+cl+'" data-act="'+a+'">'+s+'</button>'
-const tasks=()=>state.tasks.filter(t=>t.day===day).sort((a,b)=>a.time.localeCompare(b.time))
-const expenseSum=rows=>rows.reduce((n,r)=>n+Math.round(r.sum*100),0)/100
-const check=b=>'<span class="check '+(b?'done':'')+'">'+(b?icon('check'):'')+'</span>'
-function taskRow(t){const [k,c]=types[t.cat];return '<button class="task" data-act="task:'+t.id+'"><span class="time">'+esc(t.time)+'</span>'+box(k,c)+'<span class="label"><strong>'+esc(t.name)+'</strong><span class="sub">'+t.cat+' · '+(t.status==='short'?t.short:t.min)+' мин'+(t.status==='short'?' · короткий вариант':t.status==='skip'?' · пропущено':'')+'</span></span>'+check(complete(t))+'</button>'}
-function schedule(){const ts=tasks();return '<section class="card"><div class="cardhead"><h2>План на день</h2><span class="counter">'+ts.filter(complete).length+' из '+ts.length+'</span></div><div>'+(ts.map(taskRow).join('')||'<p class="empty">На этот день пока нет дел.</p>')+'</div>'+cmd('add:task','＋ Добавить дело','extra')+'</section>'}
-function habits(){return '<section class="card"><div class="cardhead"><h3>Привычки</h3><span class="counter">'+state.habits.filter(h=>h.days.includes(day)).length+' / '+state.habits.length+'</span></div><div>'+state.habits.map(h=>'<button class="habit" aria-pressed="'+h.days.includes(day)+'" data-act="habit:'+h.id+'">'+box(h.icon,h.color)+esc(h.name)+check(h.days.includes(day))+'</button>').join('')+'</div></section>'}
-function budget(){const total=expenseSum(inWeek(state.expenses,day));return '<section class="card"><div class="cardhead"><h3>Бюджет недели</h3>'+cmd('add:expense','＋ Расход','light')+'</div><span class="amount">'+money(total)+'</span> <span class="limit">из '+money(state.budget)+'</span><div class="track"><i style="width:'+Math.min(100,total/state.budget*100)+'%"></i></div><p class="mini">'+(total>state.budget?'Сверх бюджета ':'Осталось ')+money(Math.abs(state.budget-total))+'</p></section>'}
-function hero(){const ts=tasks().filter(t=>t.status==='pending'),t=ts.find(t=>t.focus)||ts[0];return '<section class="hero"><canvas aria-hidden="true"></canvas><div class="eyebrow">'+icon('focus')+' ФОКУС ДНЯ</div><h2>'+esc(t?t.name:'Свободное время')+'</h2>'+(t?'<div class="info">'+icon('clock')+t.time+' <span>·</span> '+t.min+' мин <span>·</span> '+t.cat+'</div>'+cmd('task:'+t.id,'Открыть дело',''):cmd('add:task','Запланировать дело',''))+'</section>'}
-function terrain(){const el=$('canvas');if(!el)return;const w=el.clientWidth,h=el.clientHeight,r=devicePixelRatio||1;el.width=w*r;el.height=h*r;const ctx=el.getContext('2d');ctx.scale(r,r);const fade=ctx.createLinearGradient(w*.23,0,w,0);fade.addColorStop(0,'rgba(173,205,141,0)');fade.addColorStop(.55,'rgba(173,205,141,.28)');fade.addColorStop(1,'rgba(173,205,141,.47)');ctx.strokeStyle=fade;ctx.lineWidth=1;for(let i=0;i<80;i++){ctx.beginPath();for(let x=0;x<=w+3;x+=3){const u=x/w,level=i*6-170,y=level+46*Math.sin(u*11+level*.009)+21*Math.sin(u*19-level*.012)+31*Math.sin(u*5+level*.016);if(!x)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.stroke()}if(w<460)return;ctx.strokeStyle='#c9e498';ctx.lineWidth=2;const pts=[[.59,.78],[.66,.61],[.71,.66],[.79,.36],[.84,.4],[.91,.2]];ctx.beginPath();pts.forEach(([a,b],i)=>i?ctx.lineTo(w*a,h*b):ctx.moveTo(w*a,h*b));ctx.stroke();for(const i of [0,2,5]){const [a,b]=pts[i];ctx.beginPath();ctx.arc(w*a,h*b,i===5?5:3.5,0,Math.PI*2);ctx.fillStyle=i===5?'#e4f6b6':'#2e4638';ctx.fill();ctx.stroke()} }
-function week(){return '<div class="weekdays">'+Array.from({length:7},(_,i)=>{const d=shift(monday(day),i);return cmd('day:'+d,fmt(d,{weekday:'short'})+'<strong>'+parseDay(d).getDate()+'</strong>','weekday '+(d===day?'on':''))}).join('')+'</div>'+schedule()}
-function review(){const ts=inWeek(state.tasks,day),ex=inWeek(state.expenses,day),start=monday(day);return '<section class="card"><div class="cardhead"><h2>Итоги недели</h2></div><div class="stats">'+[['Выполнено дел',ts.filter(complete).length+' / '+ts.length],['Коротких вариантов',ts.filter(t=>t.status==='short').length],['Отметок привычек',state.habits.flatMap(h=>h.days).filter(d=>monday(d)===start).length]].map(([k,v])=>'<div class="stat">'+k+'<strong>'+v+'</strong></div>').join('')+'</div><h3 style="margin-top:24px">Выполненные дела</h3><div class="bars">'+Array.from({length:7},(_,i)=>{const d=shift(start,i),n=ts.filter(t=>t.day===d&&complete(t)).length,max=Math.max(1,...Array.from({length:7},(_,j)=>ts.filter(t=>t.day===shift(start,j)&&complete(t)).length));return '<div>'+n+'<i style="height:'+Math.max(3,78*n/max)+'px"></i>'+fmt(d,{weekday:'short'})+'</div>'}).join('')+'</div></section>'+budget()+'<section class="card"><div class="cardhead"><h3>Расходы за неделю</h3>'+cmd('budget','Изменить лимит','outline')+'</div>'+(ex.map(e=>'<div class="spend"><span>'+esc(e.name)+'<small class="sub">'+fmt(e.day,{day:'numeric',month:'long'})+'</small></span><b>'+money(e.sum)+'</b>'+cmd('delExpense:'+e.id,'Удалить','plain danger')+'</div>').join('')||'<p class="empty">Расходов пока нет.</p>')+'</section>'}
-function render(){const page=['week','review'].includes(location.hash.slice(1))?location.hash.slice(1):'day';document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+page));const isDay=page==='day',start=monday(day);app.innerHTML='<div class="heading"><div><p>'+fmt(day,{weekday:'long',day:'numeric',month:'long'}).replace(/^./,x=>x.toUpperCase())+'</p><h1>'+({day:'Мой день',week:'Моя неделя',review:'Обзор'}[page])+'</h1></div><div class="datectl"><button data-act="prev" aria-label="Назад">'+icon('left')+'</button><span>'+(isDay?(day===today()?'Сегодня':fmt(day,{day:'numeric',month:'short'})):fmt(start,{day:'numeric',month:'short'})+' – '+fmt(shift(start,6),{day:'numeric',month:'short'}))+'</span><button data-act="next" aria-label="Вперёд">'+icon('right')+'</button></div></div>'+(isDay?hero()+'<div class="grid"><div>'+schedule()+'</div><aside>'+habits()+budget()+'</aside></div>':page==='week'?week():review());terrain()}
-function popup(title,body,submit){form.innerHTML='<div class="hdr"><h2>'+title+'</h2>'+cmd('close','×','plain')+'</div>'+body;form.querySelector('[data-act="close"]').setAttribute('aria-label','Закрыть');form.onsubmit=e=>{e.preventDefault();if(submit)submit(new FormData(form))};if(!modal.open)modal.showModal()}
-function field(label,key,type,value='',attr=''){return '<label>'+label+'<input required name="'+key+'" type="'+type+'" value="'+esc(value)+'" '+attr+'></label>'}
-const saveButton='<div class="actions"><button class="dark" type="submit">Сохранить</button></div>'
-function finish(msg){const ok=save();modal.close();render();if(ok)notice(msg)}
-function editor(kind){const opt=(k,l)=>'<option value="'+k+'" '+(kind===k?'selected':'')+'>'+l+'</option>';popup('Добавить','<div class="fields"><label>Тип записи<select id="kind">'+opt('task','Дело')+opt('habit','Привычка')+opt('expense','Расход')+'</select></label>'+field('Название','name','text','','maxlength="80" pattern=".*\\S.*"')+(kind==='habit'?'':field('Дата','day','date',day))+(kind==='task'?field('Время','time','time','18:00')+'<label>Категория<select name="cat">'+Object.keys(types).map(c=>'<option>'+c+'</option>').join('')+'</select></label>'+field('Длительность, мин','min','number',30,'min="1" max="1440"')+'<label>Короткий вариант, мин (по желанию)<input type="number" name="short" min="1" max="1439"></label>':kind==='expense'?field('Сумма, ₽','sum','number','','min="0.01" max="999999999" step=".01"'):'')+'</div>'+saveButton,f=>{const name=f.get('name').trim();if(!name)return;const base={id:uid(),name},d=f.get('day');if(kind==='task'){const min=Number(f.get('min')),short=Number(f.get('short'));if(short>=min){form.elements.short.setCustomValidity('Короткий вариант должен быть короче основного');form.elements.short.reportValidity();return}state.tasks.push({...base,day:d,time:f.get('time'),cat:f.get('cat'),min,short,status:'pending'})}else if(kind==='expense')state.expenses.push({...base,day:d,sum:Number(f.get('sum'))});else state.habits.push({...base,days:[],icon:'focus',color:'sage'});if(d)day=d;finish('Запись добавлена')});$('#kind').onchange=e=>editor(e.target.value);if(form.elements.short)form.oninput=()=>form.elements.short?.setCustomValidity('')}
-function detail(t){const statuses={pending:'Запланировано',full:'Выполнено',short:'Выполнен короткий вариант',skip:'Пропущено'};popup(esc(t.name),'<p class="details">'+fmt(t.day,{day:'numeric',month:'long'})+' · '+t.time+' · '+t.min+' мин<br>'+t.cat+' · '+statuses[t.status]+'</p><div class="actions">'+(t.status==='pending'?cmd('full:'+t.id,'Выполнено','dark')+(t.short?cmd('short:'+t.id,'Выполнено за '+t.short+' мин','light'):'')+cmd('move:'+t.id,'Перенести','outline')+cmd('skip:'+t.id,'Пропустить','outline'):cmd('pending:'+t.id,'Вернуть в план','outline'))+'</div>')}
-function handle(a){const [act,id]=a.split(':'),t=state.tasks.find(x=>x.id===id);if(act==='close')modal.close();else if(act==='add')editor(id);else if(act==='task'&&t)detail(t);else if(['full','short','skip','pending'].includes(act)&&t){changeTask(t,act);finish('План обновлён')}else if(act==='move'&&t){popup('Перенести дело','<div class="fields">'+field('Новая дата','day','date',shift(day,1))+field('Время','time','time',t.time)+'</div>'+saveButton,f=>{changeTask(t,'move',f.get('day'),f.get('time'));finish('Перенесено на '+fmt(t.day,{day:'numeric',month:'long'}))})}else if(act==='habit'){toggleHabit(state.habits.find(h=>h.id===id),day);save();render()}else if(act==='day'||act==='prev'||act==='next'){day=act==='day'?id:shift(day,(act==='next'?1:-1)*(['#week','#review'].includes(location.hash)?7:1));render()}else if(act==='budget'){popup('Лимит на неделю',field('Сумма, ₽','sum','number',state.budget,'min="1" max="999999999" step=".01"')+saveButton,f=>{state.budget=Number(f.get('sum'));finish('Лимит обновлён')})}else if(act==='delExpense'){const e=state.expenses.find(x=>x.id===id);popup('Удалить расход?','<p>'+esc(e.name)+' · '+money(e.sum)+'</p><div class="actions">'+cmd('close','Отмена','outline')+'<button class="dark">Удалить</button></div>',()=>{state.expenses=state.expenses.filter(x=>x.id!==id);finish('Расход удалён')})}}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)handle(b.dataset.act)})
-$('#new').onclick=()=>editor('task')
-window.addEventListener('hashchange',()=>{day=today();render()})
-window.addEventListener('resize',terrain)
-render()
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+
+function notice(message) {
+  clearTimeout(noticeTimer)
+  $('#notice').textContent = message
+  noticeTimer = setTimeout(() => $('#notice').textContent = '', 3000)
+}
+const esc = s => String(s).replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
+const fmt = (d, options) => parseDay(d).toLocaleDateString('ru-RU', options)
+const longDate = d => fmt(d, { weekday:'long', day:'numeric', month:'long' })
+const money = n => new Intl.NumberFormat('ru-RU', {maximumFractionDigits:2}).format(n) + ' ₽'
+const tasks = () => state.tasks.filter(t => t.day === day).sort((a,b) => a.time.localeCompare(b.time))
+const expenseSum = rows => rows.reduce((sum, e) => sum + Math.round(100 * e.sum), 0) / 100
+const paths = {
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h1m4 0h1m-6 3h1"/>',
+  profile:'<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c0-7.5 15-7.5 15 0"/>',
+  mark:'<path d="m3 14 18-11-6 18-4-8z" fill="currentColor" stroke="none"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5m0-14.2-1.5 1.5M6.4 17.6l-1.5 1.5"/>',
+  trophy:'<path d="M7 3h10v6a5 5 0 0 1-10 0zm0 2H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4m-5 3v5m-4 2h8"/>',
+  book:'<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1zm0 0v14"/>',
+  weight:'<path d="m6 11 7 7m-3-12 8 8M3 11l8-8M13 21l8-8M2 7l5-5m10 20 5-5"/>',
+  run:'<circle cx="15" cy="4" r="2"/><path d="m5 12 4-5 5 1 3 5 4 1M13 9l-3 6 5 3-2 4M10 15l-4 5H2"/>',
+  case:'<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5q0-2 2-2h4q2 0 2 2v2M3 12q9 5 18 0"/>',
+  drop:'<path d="M12 2C10 6 4 11 4 15a8 8 0 0 0 16 0c0-4-6-9-8-13Z"/>',
+  stretch:'<circle cx="13" cy="4" r="2"/><path d="m5 9 6 2 8-4M12 10l-2 6-7 4m7-4 8 4"/>',
+  focus:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>', check:'<path d="m5 12 4 4 10-10"/>',
+  left:'<path d="m15 5-7 7 7 7"/>', right:'<path d="m9 5 7 7-7 7"/>',
+  plus:'<path d="M12 4v16M4 12h16"/>', close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  bolt:'<path d="M14 2 4 14h7l-1 8 10-13h-7z"/>',
+  wallet:'<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M16 11h5v5h-5a2.5 2.5 0 0 1 0-5Z"/>',
+  edit:'<path d="m4 16 12-12 4 4L8 20l-5 1zm9-9 4 4"/>',
+  leaf:'<path d="M20 3C10 2 3 7 4 15c1 6 10 7 14 0 2-4 2-8 2-12ZM5 20l10-11"/>',
+  list:'<path d="M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1"/>'
+}
+const icon = name => '<svg aria-hidden="true" class="icon" viewBox="0 0 24 24">' + (paths[name] || paths.focus) + '</svg>'
+const btn = (act, text, cls = 'button', label = '') =>
+  '<button type="button" class="'+cls+'" data-act="'+esc(act)+'"'+(label?' aria-label="'+esc(label)+'"':'')+'>'+text+'</button>'
+const badge = (symbol, tone='apricot') => '<span class="badge '+tone+'">'+icon(symbol)+'</span>'
+const smallDate = d => fmt(d, {day:'numeric', month:'long'})
+const tabItems = [
+  ['day','Мой день','sun'], ['challenge','Челлендж','trophy'],
+  ['academy','Академия','book'], ['training','Тренировки','weight']
+]
+const titles = Object.fromEntries([...tabItems.map(([k,t]) => [k,t]), ['calendar','Календарь'],['review','Обзор'],['profile','Профиль'],['week','Неделя']])
+function pageName() {
+  const p = location.hash.slice(1)
+  return Object.hasOwn(titles, p) ? p : 'day'
+}
+function navigate(name) {
+  if (location.hash === '#'+name) render()
+  else location.hash = name
+}
+
+const lessons = [
+  {id:'plan', title:'Как собрать свой день', tag:'Планирование', icon:'list', tone:'apricot', paragraphs:[
+    'Открой календарь и выбери день. Сначала добавь дела с фиксированным временем. Посмотри, какие промежутки остались между ними.',
+    'Выбери одно дело, которое хочешь успеть даже в загруженный день. В карточке дела нажми «Сделать фокусом». Оно появится над расписанием.'
+  ]},
+  {id:'short', title:'Тренировка в коротком формате', tag:'Тренировки', icon:'weight', tone:'iris', paragraphs:[
+    'При создании тренировки укажи обычную длительность и короткий вариант. Например, для прогулки на 40 минут можно заранее выбрать короткий маршрут на 15.',
+    'Если планы изменятся, выполни короткий вариант и отметь его в карточке. В недельном обзоре короткие тренировки учитываются отдельно.'
+  ]},
+  {id:'habit', title:'Привычка с понятным началом', tag:'Привычки', icon:'leaf', tone:'rose', paragraphs:[
+    'Выбери действие, выполнение которого легко заметить. Вместо «больше читать» запиши «прочитать две страницы после завтрака».',
+    'Добавь привычку через кнопку «+». Отметь её в конце действия. Повторное нажатие снимает отметку только за выбранный день.'
+  ]}
+]
+const challenges = [
+  {id:'steady', title:'Три активных дня', target:3, unit:'дн.', icon:'trophy', tone:'apricot', description:'Заверши хотя бы одно дело в три разных дня этой недели.'},
+  {id:'habit', title:'Ритм привычек', target:5, unit:'отм.', icon:'leaf', tone:'iris', description:'Собери пять отметок привычек за неделю.'}
+]
+function challengeCount(id) {
+  const start = monday(day)
+  if (id === 'steady') return new Set(inWeek(state.tasks,day).filter(complete).map(t=>t.day)).size
+  return state.habits.flatMap(h=>h.days).filter(d=>monday(d)===start).length
+}
